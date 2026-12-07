@@ -2,8 +2,7 @@
 
 Gesture-controlled racing game, developed from a screenshot database to a web prototype and then an Unreal Engine 5.8 build.
 
-Scripts only. Datasets, models and textures are on OneDrive: **[OneDrive link]**
-
+Scripts only. Datasets, models and textures are on OneDrive: **https://liveuclac-my.sharepoint.com/personal/ucbxanh_ucl_ac_uk/_layouts/15/onedrive.aspx?id=%2Fpersonal%2Fucbxanh%5Fucl%5Fac%5Fuk%2FDocuments%2FMiao%20YANG%2DData&ga=1**
 | Folder | What it is | Language |
 | --- | --- | --- |
 | `01_Database_AssetGarage` | Screenshot database: `Steam_500_Collector.ipynb` scrapes 500 public Steam store screenshots (250 racing, 250 shooter) into `G:\Data` with a SQLite index and a CSV manifest; then a local server, tagging/review data (SQLite + JSON), web interface, Blender asset generation | Python, JavaScript |
