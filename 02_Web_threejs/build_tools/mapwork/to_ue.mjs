@@ -1,0 +1,13 @@
+import { NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import { dequantize, textureCompress } from '@gltf-transform/functions';
+import { MeshoptDecoder } from 'meshoptimizer';
+import sharp from 'sharp';
+const [, , src, dst] = process.argv;
+await MeshoptDecoder.ready;
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
+const doc = await io.read(src);
+await doc.transform(dequantize(), textureCompress({ encoder: sharp, targetFormat: 'jpeg', quality: 92, resize: [2048, 2048] }));
+for (const e of doc.getRoot().listExtensionsUsed()) if (/meshopt|quantization|webp/.test(e.extensionName)) e.dispose();
+console.log(doc.getRoot().listExtensionsUsed().map(e=>e.extensionName));
+await io.write(dst, doc);

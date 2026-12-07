@@ -1,0 +1,46 @@
+<!doctype html><html><body>
+<script type="importmap">{ "imports": { "three": "../vendor/three/three.module.js", "three/addons/": "../vendor/three/addons/" } }</script>
+<script type="module">
+import * as THREE from 'three';
+import { MapRoute } from '../src/race/route.js';
+import { buildCity } from '../src/race/realms/city.js';
+const data = await (await fetch('../assets/strata_route.json')).json();
+const route = new MapRoute(data);
+const renderer = new THREE.WebGLRenderer({ canvas: document.createElement('canvas') });
+const scene = new THREE.Scene();
+const city = buildCity(scene, route, renderer);
+city.update(0.016, 3000);
+scene.updateMatrixWorld(true);
+const buckets = new Map(); const special = {};
+const hex = (c) => c ? '#' + c.getHexString() : null;
+function add(key, mat, geo, M) {
+  const g = (geo.index ? geo.toNonIndexed() : geo.clone()); g.applyMatrix4(M);
+  if (!g.attributes.normal) g.computeVertexNormals();
+  let b = buckets.get(key);
+  if (!b) { b = { name: key, mat: { color: hex(mat.color), metal: mat.metalness ?? 0, rough: mat.roughness ?? 1, emissive: hex(mat.emissive), emissiveIntensity: mat.emissiveIntensity ?? 1, opacity: mat.opacity, transparent: !!mat.transparent, vcol: !!mat.vertexColors, additive: mat.blending === THREE.AdditiveBlending, type: mat.type }, P: [], N: [], C: [], U: [] }; buckets.set(key, b); }
+  const P = g.attributes.position, N = g.attributes.normal, C = g.attributes.color, U = g.attributes.uv;
+  for (let i = 0; i < P.count; i++) {
+    b.P.push(P.getX(i), P.getY(i), P.getZ(i)); b.N.push(N.getX(i), N.getY(i), N.getZ(i));
+    if (b.mat.vcol) b.C.push(C ? C.getX(i) : 1, C ? C.getY(i) : 1, C ? C.getZ(i) : 1);
+    b.U.push(U ? U.getX(i) : 0, U ? U.getY(i) : 0);
+  }
+}
+const names = new Map(); let k = 0;
+city.group.traverse((o) => {
+  if (!o.isMesh) return;
+  const m = o.material;
+  if (m.isShaderMaterial && o.geometry.attributes.aC) {   // confetti swarm
+    const g = o.geometry; special.confetti = { aC: Array.from(g.attributes.aC.array), aCol: Array.from(g.attributes.aCol.array), aS: Array.from(g.attributes.aS.array) }; return;
+  }
+  let key;
+  if (m.isShaderMaterial) key = 'PortalSwirl';
+  else { if (!names.has(m)) names.set(m, 'CityMat' + (k++)); key = names.get(m); }
+  if (o.isInstancedMesh) {
+    const im = new THREE.Matrix4();
+    for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, im); add(key, m, o.geometry, im.clone().premultiply(o.matrixWorld)); }
+  } else add(key, m, o.geometry, o.matrixWorld);
+});
+// animated pieces we want to know about
+window.__city = { buckets: [...buckets.values()].map((b) => ({ ...b, P: b.P.map((v) => +v.toFixed(3)), N: b.N.map((v) => +v.toFixed(3)), C: b.C.map((v) => +v.toFixed(3)), U: b.U.map((v) => +v.toFixed(4)) })), special };
+document.title = 'done';
+</script></body></html>

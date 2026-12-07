@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STRATA / RACE</title>
+<link rel="stylesheet" href="./style.css">
+<style>
+  html, body { background: #2f3346; }
+  .hud-top { position: fixed; left: var(--gap); right: var(--gap); top: var(--gap); display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; z-index: 5; }
+  .sec { padding: 10px 18px 12px 16px; }
+  .sec .logo b { font-size: 28px; }
+  .sec p { margin: 4px 0 0; font-style: italic; font-weight: 700; letter-spacing: .14em; font-size: 15px; }
+  .sec p span { color: var(--accent); }
+  .clock { text-align: center; color: #fff; text-shadow: 0 2px 10px rgba(40,20,40,.45); }
+  .clock b { display: block; font-style: italic; font-weight: 800; font-size: 54px; line-height: 1; letter-spacing: .02em; }
+  .clock small { font-family: var(--cond); font-style: italic; font-weight: 600; letter-spacing: .18em; font-size: 14px; }
+  .speedo { padding: 10px 18px; text-align: right; min-width: 170px; }
+  .speedo b { font-style: italic; font-weight: 800; font-size: 46px; line-height: 1; }
+  .speedo small { display: block; font-family: var(--cond); font-style: italic; font-weight: 600; letter-spacing: .16em; color: var(--mute); }
+  .input-tag { margin-top: 6px; font-family: var(--cond); font-style: italic; font-weight: 700; letter-spacing: .12em; font-size: 13px; display: flex; gap: 6px; justify-content: flex-end; align-items: center; }
+  .track { position: fixed; left: 50%; bottom: calc(var(--gap) + 8px); transform: translateX(-50%); width: min(760px, 70vw); padding: 12px 18px 14px; z-index: 5; pointer-events: none; }
+  .track .lbl { display: flex; justify-content: space-between; }
+  .bar2 { position: relative; height: 8px; background: rgba(20,20,22,.12); margin-top: 6px; }
+  .bar2 > i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ink); }
+  .bar2 em { position: absolute; top: -5px; width: 3px; height: 18px; background: #ff8a3d; transform: skewX(-14deg); }
+  .bar2 em.beam { background: var(--accent); width: 6px; }
+  .bar2 em.beam.practice { background: #3fd2ff; }
+  .prompt.practice b.go { background: #19b8e6; }
+  .sec p em.cn { font-style: normal; font-weight: 400; color: var(--mute); letter-spacing: .1em; margin-left: 6px; }
+  #toast { max-width: min(560px, 80vw); text-align: center; }
+  .bar2 em.spine { top: 0; height: 8px; background: #e3d6c2; opacity: .9; transform: none; }
+  .prompt { position: fixed; left: 50%; top: 34%; transform: translate(-50%, -50%); text-align: center; pointer-events: none; z-index: 6; opacity: 0; transition: opacity .15s; }
+  .prompt.on { opacity: 1; }
+  .prompt b { display: inline-block; background: var(--ink); color: #fff; font-style: italic; font-weight: 800; font-size: 40px; letter-spacing: .08em; padding: 6px 28px; clip-path: polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%); }
+  .prompt b.go { background: var(--accent); }
+  .prompt small { display: block; margin-top: 8px; color: #fff; font-family: var(--cjk); font-size: 15px; text-shadow: 0 1px 4px rgba(0,0,0,.6); }
+  .timing { width: 300px; height: 8px; margin: 10px auto 0; background: rgba(255,255,255,.4); position: relative; }
+  .timing i { position: absolute; top: -4px; bottom: -4px; width: 4px; background: #fff; }
+  .timing span { position: absolute; top: 0; bottom: 0; background: var(--accent); }
+  .feedback { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); pointer-events: none; z-index: 7; font-style: italic; font-weight: 800; font-size: 34px; color: #fff; text-shadow: 0 2px 10px rgba(0,0,0,.4); opacity: 0; transition: opacity .2s; letter-spacing: .06em; }
+  .feedback.on { opacity: 1; }
+  .feedback small { display: block; text-align: center; font-family: var(--cjk); font-style: normal; font-weight: 400; font-size: 15px; }
+  .count { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none; z-index: 8; font-style: italic; font-weight: 800; font-size: 160px; color: #fff; text-shadow: 0 6px 30px rgba(60,20,60,.5); }
+  .result { min-width: 420px; padding: 26px 30px; }
+  .result h2 { margin: 0 0 6px; display: flex; gap: 10px; align-items: center; font-style: italic; font-weight: 800; font-size: 40px; }
+  .result .big { font-style: italic; font-weight: 800; font-size: 64px; line-height: 1; margin: 6px 0 14px; }
+  .result dl { display: grid; grid-template-columns: 1fr auto; gap: 6px 20px; margin: 0 0 20px; font-size: 16px; }
+  .result dt { font-style: italic; font-weight: 700; letter-spacing: .1em; color: var(--mute); }
+  .result dd { margin: 0; font-weight: 700; text-align: right; }
+  .result .row { display: flex; gap: 12px; }
+  .help { position: fixed; left: var(--gap); bottom: calc(var(--gap) + 8px); padding: 10px 16px; z-index: 5; font-size: 13px; }
+  .help dl { margin: 0; display: grid; grid-template-columns: auto auto; gap: 3px 12px; }
+  .help dt { font-style: italic; font-weight: 700; letter-spacing: .1em; }
+  #annot { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 4; }
+  #annot line { stroke: rgba(255,255,255,.75); stroke-width: 1; }
+  #annot rect { fill: none; stroke: #ff4a4a; stroke-width: 1.2; }
+  #annot text { font: 500 11px/1 ui-monospace, 'SFMono-Regular', Consolas, monospace; fill: rgba(255,255,255,.9); letter-spacing: .04em; }
+  #annot text.t2 { fill: rgba(255,255,255,.6); font-size: 10px; }
+  #annot g.box line { stroke-dasharray: none; stroke: #fff; }
+  #annot g.box rect { stroke: rgba(255,255,255,.85); stroke-width: 1; }
+  #annot g.box text.t1 { fill: #4a63ff; font-weight: 600; }
+  #annot g.box text.t2 { fill: #fff; font-size: 14px; }
+  .help dd { margin: 0; font-family: var(--cjk); color: #3a3a40; }
+  .help.mini { opacity: 0 !important; }
+  /* ---- studio intro ---- */
+  #intro { position: fixed; inset: 0; z-index: 9; pointer-events: none; transition: opacity .6s; }
+  #intro.out { opacity: 0; }
+  .intro-top { position: absolute; left: var(--gap); top: var(--gap); padding: 10px 18px 12px 16px; }
+  .intro-top .logo b { font-size: 28px; }
+  .intro-top p { margin: 4px 0 0; font-style: italic; font-weight: 700; letter-spacing: .14em; font-size: 15px; }
+  .intro-top p span { font-family: var(--cjk); font-style: normal; font-weight: 400; color: var(--mute); margin-left: 8px; letter-spacing: .08em; }
+  .intro-bottom { position: absolute; left: 50%; bottom: 7vh; transform: translateX(-50%); display: grid; justify-items: center; gap: 12px; width: min(560px, 80vw); }
+  .intro-load { display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: center; width: 100%; font-style: italic; font-weight: 700; letter-spacing: .2em; font-size: 13px; color: #2a2a30; }
+  .ibar { height: 3px; background: rgba(20,20,22,.14); position: relative; }
+  .ibar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #141416; transition: width .25s; }
+  .intro-note { margin: 0; font-family: var(--cjk); font-size: 13px; color: var(--mute); }
+  #intro-go { pointer-events: auto; font-size: 26px; padding: 10px 46px; }
+  .intro-hint { margin: 0; font-family: var(--cjk); font-size: 13px; color: #3a3a40; text-align: center; }
+  .intro-hint b { font-family: var(--cond); font-style: italic; letter-spacing: .1em; }
+  body.studio-phase .hud-top, body.studio-phase .track, body.studio-phase .help { opacity: 0; transition: opacity .8s; }
+  .hud-top, .track, .help, .vitals { transition: opacity .8s; }
+  body.studio-phase .vitals { opacity: 0; }
+  /* ---- combat ---- */
+  .vitals { position: fixed; left: var(--gap); top: calc(var(--gap) + 92px); width: 300px; padding: 10px 14px 10px; z-index: 5; pointer-events: none; }
+  .hp-row { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; }
+  .hp-row b { font-style: italic; font-weight: 800; letter-spacing: .14em; font-size: 14px; }
+  .hp-row span { font-style: italic; font-weight: 800; font-size: 20px; min-width: 34px; text-align: right; }
+  .hp { position: relative; height: 12px; background: rgba(20,20,22,.14); transform: skewX(-14deg); overflow: hidden; }
+  .hp i, .hp s { position: absolute; left: 0; top: 0; bottom: 0; }
+  .hp s { background: #ff9aa9; }
+  .hp i { background: linear-gradient(90deg, #19c37a, #3dff8a); z-index: 1; transition: background .3s; }
+  .hp i.low { background: linear-gradient(90deg, #d8123f, #ff2e63); animation: hpblink .5s steps(2) infinite; }
+  .hp::after { content: ""; position: absolute; inset: 0; z-index: 2; background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 2px), rgba(255,255,255,.7) calc(10% - 2px) 10%); }
+  @keyframes hpblink { 50% { opacity: .55; } }
+  .buffs { display: flex; gap: 6px; margin-top: 8px; font-style: italic; font-weight: 700; letter-spacing: .1em; font-size: 12px; align-items: center; flex-wrap: wrap; }
+  .buffs span { padding: 2px 8px; }
+  #buff-shield { background: #3fd2ff; color: #062a33; }
+  #buff-over { background: #ff3df0; color: #fff; }
+  .buffs .kills { margin-left: auto; color: var(--mute); padding: 0; }
+  .buffs .kills b { color: var(--ink); font-size: 16px; }
+  #reticle { position: fixed; left: -21px; top: -21px; width: 42px; height: 42px; z-index: 7; pointer-events: none; display: none; }
+  body.armed #reticle { display: block; }
+  body.armed #stage { cursor: none; }
+  #reticle::before { content: ""; position: absolute; inset: 7px; border: 2px solid rgba(255,255,255,.9); border-radius: 50%; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
+  #reticle::after { content: ""; position: absolute; left: 19px; top: 19px; width: 4px; height: 4px; background: #ff2e63; border-radius: 50%; }
+  #reticle i { position: absolute; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.3); }
+  #reticle i:nth-child(1) { left: 20px; top: 0; width: 2px; height: 7px; } #reticle i:nth-child(2) { left: 20px; bottom: 0; width: 2px; height: 7px; }
+  #reticle i:nth-child(3) { top: 20px; left: 0; height: 2px; width: 7px; } #reticle i:nth-child(4) { top: 20px; right: 0; height: 2px; width: 7px; }
+  #reticle.hit::before { border-color: #ff2e63; transform: scale(.8); }
+  #reticle.hand::before { border-style: dashed; border-color: #7ff6ff; }
+  #reticle.hand.lock::before { border-style: solid; border-color: #ff2e63; }
+  #combat { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 4; }
+  #combat path { fill: none; stroke: rgba(255,255,255,.85); stroke-width: 2; }
+  #combat g.charge path { stroke: #ff2e63; stroke-width: 2.5; }
+  #combat g.shot path { stroke: #ffb15a; }
+  #combat text { font: italic 700 11px var(--cond), sans-serif; letter-spacing: .12em; fill: #fff; paint-order: stroke; stroke: rgba(0,0,0,.45); stroke-width: 3px; }
+  #combat g.charge text { fill: #ff2e63; }
+  #combat rect { fill: rgba(255,255,255,.3); } #combat rect.on { fill: #ff2e63; }
+  body.hurt::after { content: ""; position: fixed; inset: 0; z-index: 6; pointer-events: none; box-shadow: inset 0 0 140px 30px rgba(255,30,70,.55); }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }
+</script>
+</head>
+<body>
+<canvas id="stage"></canvas>
+
+<div class="hud-top">
+  <div class="sec ui-block">
+    <div class="logo"><span class="slashes">///</span><b>STRATA</b></div>
+    <p id="sec-name"><span>01</span> / RIVER</p>
+  </div>
+  <div class="clock"><b id="time">0:00.00</b><small id="cp">CHECKPOINT 0 / 4</small></div>
+  <div class="speedo ui-block"><b id="speed">0</b><small>KM/H</small>
+    <div class="input-tag"><span class="dot" id="in-dot"></span><span id="in-src">KEYBOARD</span></div>
+  </div>
+</div>
+
+<div class="vitals ui-block" id="vitals">
+  <div class="hp-row"><b>HULL</b><div class="hp"><s id="hp-ghost"></s><i id="hp-fill"></i></div><span id="hp-num">100</span></div>
+  <div class="buffs"><span id="buff-shield" hidden>SHIELD</span><span id="buff-over" hidden>OVERCHARGE</span><span class="kills">KILLS <b id="kills">0</b></span></div>
+</div>
+<svg id="combat" aria-hidden="true"></svg>
+<div id="reticle" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+
+<div class="help ui-block" id="help">
+  <dl>
+    <dt>A / D</dt><dd>转向，修正弯道外偏</dd>
+    <dt>W</dt><dd>加油门（左手向镜头前推）</dd>
+    <dt>S</dt><dd>减速（左手往回收）</dd>
+    <dt>SPACE</dt><dd>离车越过低梁（也能躲子弹）</dd>
+    <dt>CLICK</dt><dd>射击无人机和来袭子弹（按住连射）</dd>
+    <dt>F</dt><dd>自动瞄准最近的威胁射击</dd>
+    <dt>R</dt><dd>回到检查点（罚 3 秒）</dd>
+    <dt>H</dt><dd>开关手势：左手倾斜转向，右手瞄准、捏合射击</dd>
+    <dt>M</dt><dd>声音开关</dd>
+    <dt>ESC</dt><dd>暂停</dd>
+  </dl>
+</div>
+
+<div class="track ui-block">
+  <div class="lbl"><span class="lbl">ROUTE</span><span class="lbl" id="dist">0 / 0 M</span></div>
+  <div class="bar2" id="bar2"><i id="prog"></i></div>
+</div>
+
+<div class="prompt" id="prompt"><b id="prompt-b">LEAP</b><small id="prompt-s">低梁将至：按空格或双手上抬离车</small><div class="timing" id="timing"><span id="timing-win"></span><i id="timing-cur"></i></div></div>
+<svg id="annot" aria-hidden="true"></svg>
+<div class="feedback" id="feedback"></div>
+<div class="count" id="count"></div>
+<p id="toast" role="status" aria-live="polite"></p>
+<div id="fade" aria-hidden="true"></div>
+<div id="hand-cursor" class="is-lost" aria-hidden="true"><i></i></div>
+
+<div id="intro" hidden>
+  <div class="intro-top ui-block"><div class="logo"><span class="slashes">///</span><b>STRATA</b></div><p>STUDIO / V01 RUNNER<span>出发准备</span></p></div>
+  <div class="intro-bottom">
+    <div class="intro-load" id="intro-load"><span id="intro-lbl">LOADING</span><div class="ibar"><i id="intro-bar"></i></div><span id="intro-pct">0%</span></div>
+    <p class="intro-note" id="intro-note">正在载入</p>
+    <button id="intro-go" class="cta" hidden>START 开始</button>
+    <p class="intro-hint" id="intro-hint" hidden><b>ENTER / SPACE</b> 或点击开始　·　手势：按 <b>H</b> 打开摄像头，左右手同时举到镜头前保持 1 秒</p>
+  </div>
+</div>
+
+<div id="loading" class="overlay">
+  <p class="loading-title"><span class="slashes">///</span> STRATA</p>
+  <div class="bar"><i id="load-bar"></i></div>
+  <p class="loading-note" id="load-note">正在载入赛道</p>
+</div>
+
+<div id="pause" class="overlay overlay-soft" hidden>
+  <div class="modal ui-block result">
+    <h2><span class="bar"></span>PAUSED</h2>
+    <div class="row"><button class="cta sm" id="resume">RESUME</button><button class="outline mini" id="p-restart">RESTART</button><button class="outline mini" id="p-garage">GARAGE</button></div>
+  </div>
+</div>
+
+<div id="result" class="overlay overlay-soft" hidden>
+  <div class="modal ui-block result">
+    <h2><span class="bar"></span>RUN CLEAR</h2>
+    <p class="lbl" id="r-sub">STRATA</p>
+    <div class="big" id="r-time">0:00.00</div>
+    <dl>
+      <dt>LEAPS 离车成功</dt><dd id="r-leap">0 / 0</dd>
+      <dt>HITS 碰撞</dt><dd id="r-hit">0</dd>
+      <dt>FALLS 坠落</dt><dd id="r-fall">0</dd>
+      <dt>PENALTY 罚时</dt><dd id="r-pen">+0s</dd>
+      <dt>KILLS 击毁</dt><dd id="r-kill">0</dd>
+      <dt>HULL 车体</dt><dd id="r-hull">100</dd>
+      <dt>BEST 最佳</dt><dd id="r-best">—</dd>
+    </dl>
+    <div class="row"><button class="cta sm" id="retry">RIDE AGAIN</button><button class="outline mini" id="garage">GARAGE</button></div>
+  </div>
+</div>
+
+<video id="cam-video" playsinline muted class="offscreen"></video>
+<script type="module" src="./src/race/main.js"></script>
+</body>
+</html>

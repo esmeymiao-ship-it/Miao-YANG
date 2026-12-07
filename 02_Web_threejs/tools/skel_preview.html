@@ -1,0 +1,16 @@
+<!doctype html><html><body style="margin:0;background:#2a2030"><script>const q=JSON.parse(decodeURIComponent(location.hash.slice(1)||'{}'));window.VIEWS=q.V||[[3.4,0.9,0.0],[1.8,1.9,3.6]];</script>
+<script type="importmap">{"imports":{"three":"../vendor/three/three.module.js","three/addons/":"../vendor/three/addons/"}}</script>
+<script type="module">
+import * as THREE from 'three'; import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(1200, 600); document.body.appendChild(r.domElement);
+const sc = new THREE.Scene(); sc.background = new THREE.Color('#3a2c44');
+sc.add(new THREE.HemisphereLight('#ffffff', '#302030', 1.6)); const d = new THREE.DirectionalLight('#fff', 2.4); d.position.set(3, 5, 4); sc.add(d);
+const L = new GLTFLoader();
+sc.add((await L.loadAsync('v01_ue.glb')).scene);
+const rd = (await L.loadAsync('rider_skel_ue.glb')).scene; rd.rotation.y = Math.PI / 2; sc.add(rd);
+rd.traverse((m) => { if (m.isMesh) { m.material = m.material.clone(); m.material.map = null; } });
+const cam = new THREE.PerspectiveCamera(30, 1, 0.05, 100);
+r.setScissorTest(true); let i = 0;
+for (const [px, py, pz] of window.VIEWS) { const x = i * 600; r.setViewport(x, 0, 600, 600); r.setScissor(x, 0, 600, 600); cam.position.set(px, py, pz); cam.lookAt(0, 0.75, 0); r.render(sc, cam); i++; }
+window.done = true;
+</script></body></html>

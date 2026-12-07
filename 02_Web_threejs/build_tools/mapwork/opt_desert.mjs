@@ -1,0 +1,20 @@
+import { NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import { dedup, prune, weld, quantize, meshopt, textureCompress, instance, flatten, simplify } from '@gltf-transform/functions';
+import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
+import sharp from 'sharp';
+const [, , src, dst, mode] = process.argv;
+await MeshoptEncoder.ready; await MeshoptSimplifier.ready;
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
+const doc = await io.read(src);
+const steps = [dedup(), prune({ keepAttributes: true })];
+if (mode === 'scatter' || mode === 'scatter_lo') steps.push(...(mode === 'scatter_lo' ? [weld(), simplify({ simplifier: MeshoptSimplifier, ratio: 0.12, error: 0.03 })] : []), instance({ min: 2 }), textureCompress({ encoder: sharp, targetFormat: 'webp', resize: mode === 'scatter_lo' ? [128, 128] : [512, 512], quality: 80 }));
+if (mode === 'static') steps.push(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: 0.6, error: 0.0008 }));
+if (mode === 'rstatic') steps.push(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: 0.75, error: 0.0004 }));
+if (mode === 'rocks') steps.push(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: 0.3, error: 0.004 }), textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [1024, 1024], quality: 80 }));
+if (mode === 'props') steps.push(weld(), textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [512, 512], quality: 80 }));
+steps.push(quantize(), meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
+await doc.transform(...steps);
+let tris = 0; for (const m of doc.getRoot().listMeshes()) for (const p of m.listPrimitives()) { const i = p.getIndices(); tris += (i ? i.getCount() : p.getAttribute('POSITION').getCount()) / 3; }
+console.log(mode, 'meshes', doc.getRoot().listMeshes().length, 'nodes', doc.getRoot().listNodes().length, 'unique tris', Math.round(tris));
+await io.write(dst, doc);

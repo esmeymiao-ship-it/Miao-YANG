@@ -1,0 +1,25 @@
+# Unreal build output and caches (rebuilt locally)
+Binaries/
+Intermediate/
+DerivedDataCache/
+Saved/
+.vs/
+*.sln
+*.slnx
+
+# Python / Jupyter
+__pycache__/
+.ipynb_checkpoints/
+*.pyc
+
+# Node
+node_modules/
+
+# Datasets and generated assets live on OneDrive, not here
+01_Database_AssetGarage/thumbs/
+01_Database_AssetGarage/exports/
+02_Web_threejs/assets/
+*.blend
+*.blend1
+*.glb
+*.exr

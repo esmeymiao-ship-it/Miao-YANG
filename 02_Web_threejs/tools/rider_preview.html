@@ -1,0 +1,46 @@
+<!doctype html><html><body style="margin:0;background:#2a2030"><script>const q=JSON.parse(decodeURIComponent(location.hash.slice(1)));window.J=q.J;window.VIEWS=q.V;</script><script type="importmap">{"imports":{"three":"../vendor/three/three.module.js","three/addons/":"../vendor/three/addons/"}}</script>
+<script type="module">
+import * as THREE from 'three'; import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(1200, 600); document.body.appendChild(r.domElement);
+const sc = new THREE.Scene(); sc.background = new THREE.Color('#3a2c44');
+sc.add(new THREE.HemisphereLight('#ffffff', '#302030', 1.6)); const d = new THREE.DirectionalLight('#fff', 2.2); d.position.set(3, 5, 4); sc.add(d);
+const L = new GLTFLoader();
+const bike = (await L.loadAsync('v01_ue.glb')).scene; sc.add(bike);
+const rg = await L.loadAsync('rider_ue.glb'); const P = {}; for (const o of [...rg.scene.children]) { P[o.name] = o; o.removeFromParent(); }
+rg.scene.traverse(() => {});
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const map = (v) => V(v.y, v.z, -v.x);           // pawn (X fwd, Y right, Z up) -> bike glb three space
+function place(name, pos, X, Y, Z, sy = 1, sz = 1) {
+  const o = P[name].clone(true);
+  o.traverse((m) => { if (m.isMesh) { m.material = m.material.clone(); m.material.vertexColors = true; } });
+  const mx = map(X), my = map(Y.clone().multiplyScalar(sy)), mz = map(Z.clone().multiplyScalar(sz)), t = map(pos);
+  const M4 = new THREE.Matrix4().makeBasis(mx, mz, my); M4.setPosition(t);      // file x -> UE X, file y -> UE Z, file z -> UE Y
+  o.matrixAutoUpdate = false; o.matrix.copy(M4); sc.add(o);
+}
+const cm = (x, y, z) => V(x / 100, y / 100, z / 100);
+function basisZX(z, xh) { const Z = z.clone().normalize(); const Y = new THREE.Vector3().crossVectors(Z, xh).normalize(); const X = new THREE.Vector3().crossVectors(Y, Z); return [X, Y, Z]; }
+function basisZY(z, yh) { const Z = z.clone().normalize(); const X = new THREE.Vector3().crossVectors(yh, Z).normalize(); const Y = new THREE.Vector3().crossVectors(Z, X); return [X, Y, Z]; }
+function ik(A, C, a, b, pole) { const d = C.clone().sub(A); const D = Math.min(d.length(), a + b - 0.001); const u = d.clone().normalize();
+  const x = (a * a - b * b + D * D) / (2 * D), h = Math.sqrt(Math.max(0, a * a - x * x));
+  const p = pole.clone().sub(u.clone().multiplyScalar(pole.dot(u))).normalize(); return A.clone().add(u.multiplyScalar(x)).add(p.multiplyScalar(h)); }
+function limb(name, A, B, len, outer) { const [X, Y, Z] = basisZY(B.clone().sub(A), outer); place(name, A, X, Y, Z, 1, B.distanceTo(A) / len); }
+const J = window.J;
+const pelvis = cm(...J.pelvis), sh = cm(...J.shoulders), head = cm(...J.head);
+{ const [X, Y, Z] = basisZX(sh.clone().sub(pelvis), V(1, 0, 0)); place('Rider_Torso', pelvis, X, Y, Z, 1, sh.distanceTo(pelvis) / 0.52); }
+{ const p = J.headPitch * Math.PI / 180; place('Rider_Helmet', head, V(Math.cos(p), 0, Math.sin(p)), V(0, 1, 0), V(-Math.sin(p), 0, Math.cos(p))); }
+for (const s of [-1, 1]) {
+  const S = cm(J.shoulder[0], s * J.shoulder[1], J.shoulder[2]), G = cm(J.grip[0], s * J.grip[1], J.grip[2]);
+  const E = ik(S, G, 0.30, 0.31, V(-0.2, s, -0.8));
+  limb('Rider_UpperArm', S, E, 0.30, V(0, s, 0)); limb('Rider_Forearm', E, G, 0.31, V(0, s, 0));
+  const H = cm(J.hip[0], s * J.hip[1], J.hip[2]), A = cm(J.ankle[0], s * J.ankle[1], J.ankle[2]);
+  const Kn = ik(H, A, 0.43, 0.42, V(1, s * 0.6, 0.3));
+  limb('Rider_Thigh', H, Kn, 0.43, V(0, s, 0)); limb('Rider_Shin', Kn, A, 0.42, V(0, s, 0));
+  place('Rider_Boot', A, V(Math.cos(0.2), 0, -Math.sin(0.2)), V(0, 1, 0), V(Math.sin(0.2), 0, Math.cos(0.2)));
+}
+const cam = new THREE.PerspectiveCamera(30, 2, 0.05, 100);
+const views = window.VIEWS; let i = 0;
+r.setScissorTest(true);
+for (const [px, py, pz, w] of views) { const x = (i % 2) * 600, y = 0; r.setViewport(x, y, 600, 600); r.setScissor(x, y, 600, 600); cam.aspect = 1; cam.updateProjectionMatrix();
+  cam.position.set(px, py, pz); cam.lookAt(0, 0.6, 0); r.render(sc, cam); i++; }
+window.done = true;
+</script></body></html>

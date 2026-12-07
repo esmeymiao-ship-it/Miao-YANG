@@ -1,0 +1,27 @@
+<!doctype html><html><body style="margin:0;background:#2a2030"><script type="importmap">{"imports":{"three":"../vendor/three/three.module.js","three/addons/":"../vendor/three/addons/"}}</script>
+<script type="module">
+import * as THREE from 'three'; import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(1100, 560); document.body.appendChild(r.domElement);
+const sc = new THREE.Scene(); sc.background = new THREE.Color('#3a2c44');
+const cam = new THREE.PerspectiveCamera(35, 1100 / 560, 0.1, 100);
+sc.add(new THREE.HemisphereLight('#ffe8ff', '#302030', 1.4)); const d = new THREE.DirectionalLight('#fff', 2.0); d.position.set(3, 5, 4); sc.add(d);
+const g = await new GLTFLoader().loadAsync('enemies_ue.glb');
+const M = {}; g.scene.traverse((o) => { if (o.isMesh) { M[o.parent.name || o.name] = o.parent.isMesh ? o.parent : (o.parent.type === 'Group' ? o.parent : o); } });
+const store = {}; for (const o of [...g.scene.children]) { store[o.name] = o; o.removeFromParent(); }
+const get = (n) => store[n];
+g.scene.traverse(() => {});
+const fix = (o) => { o.traverse((m) => { if (m.isMesh) { m.material = m.material.clone(); m.material.vertexColors = true; if (/Wing/.test(m.material.name)) m.material.color.set('#7a5a66'); if (/Fur/.test(m.material.name)) m.material.color.set('#4a3a44'); } }); return o; };
+// three space: x = UE X, y = UE Z, z = UE Y
+const bat = new THREE.Group(); bat.add(fix(get('Enemy_BatBody').clone()), fix(get('Enemy_BatEyes').clone()));
+for (const s of [1, -1]) {
+  const sh = new THREE.Group(); sh.position.set(0, 0.03, s * 0.09); sh.scale.z = s; sh.rotation.x = 0; bat.add(sh);
+  sh.add(fix(get('Enemy_BatWingIn').clone()));
+  const el = new THREE.Group(); el.position.set(-0.04, 0.02, 0.34); el.rotation.x = 0; sh.add(el); el.add(fix(get('Enemy_BatWingOut').clone()));
+}
+bat.scale.setScalar(1.6); bat.position.set(-1.6, 0, 0); bat.rotation.y = -0.6; sc.add(bat);
+const dr = new THREE.Group(); dr.add(fix(get('Enemy_DroneBody').clone()), fix(get('Enemy_DroneEye').clone()), fix(get('Enemy_DroneSpikes').clone()));
+for (const s of [1, -1]) { const ro = fix(get('Enemy_DroneRotor').clone()); ro.position.set(-0.05, 0.1, s * 1.25); dr.add(ro); }
+dr.scale.setScalar(1.0); dr.position.set(1.8, 0, 0); dr.rotation.y = -0.7; sc.add(dr);
+bat.rotation.y = 0; bat.position.set(0,0,0); dr.position.set(0,-0.5,3.2); dr.rotation.y=0; cam.position.set(0.01, 7.5, 1.6); cam.lookAt(0, 0, 1.6); r.render(sc, cam);
+window.done = true;
+</script></body></html>

@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>STRATA 手势 · 连接游戏</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0d0c10; color: #e9e6f0; font: 15px/1.5 "Microsoft YaHei", system-ui, sans-serif; }
+  .wrap { display: grid; grid-template-rows: auto 1fr auto; height: 100%; }
+  header { display: flex; gap: 14px; align-items: center; padding: 10px 16px; background: #18151e; border-bottom: 1px solid #2c2734; }
+  header b { letter-spacing: .06em; }
+  #dot { width: 10px; height: 10px; border-radius: 50%; background: #555; }
+  #dot[data-s="tracking"] { background: #3dff8a; } #dot[data-s="searching"] { background: #ffb15a; } #dot[data-s="error"], #dot[data-s="denied"] { background: #ff2e63; }
+  #link { margin-left: auto; font-size: 13px; opacity: .8; }
+  #link.ok { color: #7ff6ff; } #link.bad { color: #ff2e63; }
+  main { position: relative; display: grid; place-items: center; overflow: hidden; }
+  canvas { width: min(100%, 133.3vh - 160px); aspect-ratio: 4 / 3; background: #111; border-radius: 6px; }
+  #hud { position: absolute; left: 16px; top: 12px; font: 600 14px/1.6 "Barlow Condensed", "Microsoft YaHei", sans-serif; text-shadow: 0 1px 2px #000; }
+  footer { padding: 8px 16px; font-size: 13px; color: #b9b2c6; background: #18151e; border-top: 1px solid #2c2734; }
+  button { background: #ff5a1f; color: #fff; border: 0; padding: 6px 14px; border-radius: 4px; font: inherit; cursor: pointer; }
+  select { background: #221e29; color: #eee; border: 1px solid #3a3444; padding: 4px; }
+  video { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><span id="dot"></span><b>STRATA 手势</b><span id="status">未开启</span>
+    <select id="cams"></select><button id="go">打开摄像头</button><span id="link">等待游戏…</span></header>
+  <main><canvas id="cv" width="640" height="480"></canvas><div id="hud"></div></main>
+  <footer><b>车库：</b>拇指和食指中点是光标，捏合 = 点击 / 喷涂 / 拖动，握拳拖动 = 旋转车辆，两手同时捏合 = 缩放，张开手掌停住 = 展开圆盘选区（捏合选中，握拳关闭）。<br>
+    <b>比赛：</b>左手：握拳当作车把，左右倾斜转向；手往镜头靠近 = 加速，后退 = 减速；手向上快速一抬 = 离车。
+    右手：手掌位置瞄准（会吸附到附近的目标），拇指和食指捏合 = 射击。这个窗口放在游戏旁边，不要最小化。</footer>
+</div>
+<video id="video" playsinline muted></video>
+<script type="module">
+import { HandTracker } from './hands.js';
+const $ = (s) => document.querySelector(s);
+const tracker = new HandTracker({ video: $('#video'), onStatus: (s, d) => { $('#dot').dataset.s = s; $('#status').textContent = d || s; } });
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+// ---- the race input of the web build (race/actors.js RaceInput), in normalised screen units
+const hand = { steer: 0, brake: false, throttle: false, palm0: 0, ang0: 0, hist: [], cooldown: 0, seen: 0, lost: 9 };
+const gun = { x: 0.5, y: 0.5, on: false, pinch: false, cOn: 0, cOff: 0, lost: 9, ratio: 1 };
+let leaps = 0;
+function split(raw) {
+  const mx = (h) => 1 - (h.lm[0].x + h.lm[9].x) / 2;      // mirrored palm x, 0 = the player's left
+  if (raw.length >= 2) { const s = [...raw].sort((a, b) => mx(a) - mx(b)); return { left: s[0], right: s[s.length - 1] }; }
+  if (raw.length === 1) return mx(raw[0]) < 0.5 ? { left: raw[0], right: null } : { left: null, right: raw[0] };
+  return { left: null, right: null };
+}
+function steerFrame(h, dt) {
+  const H = hand;
+  if (!h) { H.lost += dt; H.seen = 0; if (H.lost > 0.3) { H.steer *= 0.9; H.brake = H.throttle = false; } return false; }
+  H.lost = 0; H.seen += dt;
+  const w = h.lm[0], m = h.lm[9];
+  const ang = Math.atan2(-(m.x - w.x) * 4 / 3, w.y - m.y);           // roll of the hand: wrist -> middle knuckle
+  const size = Math.hypot((m.x - w.x) * 4 / 3, m.y - w.y), y = (w.y + m.y) / 2;
+  if (H.seen < 1.2 || !H.palm0) { H.palm0 = H.palm0 ? H.palm0 * 0.9 + size * 0.1 : size; H.ang0 = H.ang0 * 0.9 + ang * 0.1; }   // neutral grip
+  let st = (ang - H.ang0) / 0.5;
+  st = Math.abs(st) < 0.16 ? 0 : (st - Math.sign(st) * 0.16) / 0.84;
+  H.brake = size < H.palm0 * 0.8;
+  H.throttle = size > H.palm0 * 1.15;
+  if (!H.brake && !H.throttle && H.seen > 1.2) H.palm0 = H.palm0 * 0.995 + size * 0.005;
+  const now = performance.now();
+  H.hist.push({ t: now, y }); while (H.hist.length && now - H.hist[0].t > 250) H.hist.shift();
+  H.cooldown = Math.max(0, H.cooldown - dt);
+  const rise = H.hist.length ? H.hist[0].y - y : 0;
+  if (rise > 0.1 && H.cooldown <= 0) { H.cooldown = 1.0; H.hist.length = 0; return true; }
+  H.steer = clamp(st, -1, 1);
+  return false;
+}
+function gunFrame(h, dt) {
+  const G = gun;
+  if (!h) { G.lost += dt; if (G.lost > 0.25) { G.on = false; G.pinch = false; G.cOn = G.cOff = 0; } return; }
+  G.lost = 0; G.on = true;
+  // the palm (not the fingertips) aims, so pinching does not knock the crosshair off target
+  const px = 1 - (h.lm[0].x + h.lm[9].x) / 2, py = (h.lm[0].y + h.lm[9].y) / 2;
+  const tx = clamp((px - 0.42) / 0.46, 0, 1), ty = clamp((py - 0.14) / 0.56, 0, 1);
+  const d = Math.hypot(tx - G.x, ty - G.y), k = Math.min(1, dt * (d > 0.06 ? 22 : 9));
+  G.x += (tx - G.x) * k; G.y += (ty - G.y) * k;
+  const P = (i) => ({ x: h.lm[i].x * 4 / 3, y: h.lm[i].y });
+  const palm = Math.hypot(P(9).x - P(0).x, P(9).y - P(0).y) || 1;
+  G.ratio = Math.hypot(P(4).x - P(8).x, P(4).y - P(8).y) / palm;
+  if (!G.pinch) { G.cOn = G.ratio < 0.32 ? G.cOn + 1 : 0; if (G.cOn >= 2) { G.pinch = true; G.cOff = 0; } }
+  else { G.cOff = G.ratio > 0.46 ? G.cOff + 1 : 0; if (G.cOff >= 2) { G.pinch = false; G.cOn = 0; } }
+}
+
+// ---- loop: driven from a worker so it keeps running when this window is behind the game
+let last = performance.now(), sending = false, okT = 0, gameMsg = '', wantVideo = false, frameBusy = false, frameT = 0;
+// the garage cursor maps the hand onto a 16:9 game screen (web PointerHub coordinates, normalised)
+const GW = 1600, GH = 900;
+const pt = (h, raw) => !h.present ? { on: false } : {
+  on: true, x: +(h.x / GW).toFixed(4), y: +(h.y / GH).toFixed(4), gx: +(h.gx / GW).toFixed(4), gy: +(h.gy / GH).toFixed(4),
+  pinch: h.pinch, fist: h.fist, r: +h.ratio.toFixed(3), ges: h.gesture, sc: +h.score.toFixed(2) };
+const small = document.createElement('canvas'); small.width = 320; small.height = 240;
+function frame() {
+  const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now;
+  const cv = $('#cv');
+  if (tracker.tick(GW, GH)) {
+    const { left, right } = split(tracker.raw || []);
+    if (steerFrame(left, dt)) leaps++;
+    gunFrame(right, dt);
+  } else if (!tracker.stream) { hand.lost += dt; gun.lost += dt; gun.on = false; }
+  tracker.draw(cv);
+  const g = cv.getContext('2d');
+  if (gun.on) { g.strokeStyle = gun.pinch ? '#ff2e63' : '#7ff6ff'; g.lineWidth = 2; g.beginPath(); g.arc(gun.x * cv.width, gun.y * cv.height, 12, 0, 7); g.stroke(); }
+  $('#hud').innerHTML = tracker.stream
+    ? `左手 ${hand.lost < 0.3 ? '●' : '○'}  转向 ${hand.steer.toFixed(2)}  ${hand.throttle ? '加速' : hand.brake ? '减速' : ''}<br>右手 ${gun.on ? '●' : '○'}  ${gun.pinch ? '射击' : '瞄准'}  离车 ${leaps}`
+    : '';
+  if (!sending && tracker.stream) {
+    sending = true;
+    const cmd = { t: now, left: hand.lost < 0.3, steer: +hand.steer.toFixed(3), brake: hand.brake, throttle: hand.throttle && !hand.brake, leaps,
+      right: gun.on, x: +gun.x.toFixed(4), y: +gun.y.toFixed(4), fire: gun.pinch, lost: +Math.min(9, hand.lost).toFixed(2),
+      g: { p: pt(tracker.primary), s: pt(tracker.secondary), st: tracker.status, msg: tracker.detail, fps: +tracker.fps.toFixed(1), ms: +tracker.inferMs.toFixed(1),
+           on: tracker.threshold.on, off: tracker.threshold.off } };
+    fetch('/strata/cmd', { method: 'POST', body: JSON.stringify(cmd) })      // text/plain: no preflight
+      .then((r) => (r.ok ? r.text() : Promise.reject(r.status))).then((t) => { okT = now; wantVideo = t.startsWith('[v]'); gameMsg = t.replace('[v]', ''); }).catch(() => {}).finally(() => { sending = false; });
+  }
+  // camera frames for the garage's camera window (video + skeletons, as drawn above), about 12 a second
+  if (wantVideo && !frameBusy && now - frameT > 80) {
+    frameBusy = true; frameT = now;
+    small.getContext('2d').drawImage(cv, 0, 0, small.width, small.height);
+    small.toBlob((b) => {
+      if (!b) { frameBusy = false; return; }
+      fetch('/strata/frame', { method: 'POST', body: b }).catch(() => {}).finally(() => { frameBusy = false; });
+    }, 'image/jpeg', 0.7);
+  }
+  const ok = now - okT < 1000;
+  $('#link').className = ok ? 'ok' : 'bad';
+  $('#link').textContent = ok ? `已连接游戏 ${gameMsg}` : (tracker.stream ? '没连上游戏：先在游戏里按 H' : '等待摄像头');
+}
+const worker = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 33)'], { type: 'text/javascript' })));
+worker.onmessage = frame;
+
+async function cams() {
+  const list = await tracker.listCameras();
+  $('#cams').innerHTML = list.map((c, i) => `<option value="${c.deviceId}">${c.label || '摄像头 ' + (i + 1)}</option>`).join('');
+}
+$('#go').onclick = async () => {
+  if (tracker.stream) { tracker.stop(); $('#go').textContent = '打开摄像头'; return; }
+  await tracker.start($('#cams').value || undefined); $('#go').textContent = '关闭摄像头'; cams();
+};
+$('#cams').onchange = () => { if (tracker.stream) tracker.start($('#cams').value); };
+cams();
+// open the camera straight away when the browser allows it (permission already granted for this address)
+navigator.permissions?.query({ name: 'camera' }).then((p) => { if (p.state === 'granted') $('#go').click(); }).catch(() => {});
+</script>
+</body>
+</html>

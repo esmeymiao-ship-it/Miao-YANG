@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STRATA / GARAGE</title>
+<link rel="stylesheet" href="./style.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }
+</script>
+</head>
+<body>
+<canvas id="stage" aria-label="V01 三维视图"></canvas>
+
+<header class="topbar ui-block">
+  <div class="logo"><span class="slashes">///</span><b>STRATA</b><span class="crumb">/ GARAGE / 01</span></div>
+  <nav class="nav" role="tablist">
+    <button role="tab" data-tab="loadout" aria-selected="false">LOADOUT</button><i>/</i>
+    <button role="tab" data-tab="paint" aria-selected="true">PAINT</button><i>/</i>
+    <button role="tab" data-tab="test" aria-selected="false">RIDE 出发</button>
+  </nav>
+  <button id="hand-btn" class="hand-btn" title="打开手势识别窗口"><span class="dot" id="hand-dot"></span>HAND INPUT<small id="hand-state">OFF</small></button>
+</header>
+
+<nav class="tools ui-block" aria-label="工具">
+  <button data-tool="select" aria-pressed="false">
+    <svg viewBox="0 0 32 32"><path d="M6 11V6h5M21 6h5v5M26 21v5h-5M11 26H6v-5" /><path d="M12 12h8v8h-8z" stroke-dasharray="2 2"/></svg>
+    <b>SELECT</b><small>选择部件</small></button>
+  <button data-tool="paint" aria-pressed="true">
+    <svg viewBox="0 0 32 32"><path d="M10 12h8v16h-8z M12 12V8h4v4 M13 8V5h2v3"/><circle cx="22" cy="8" r=".9"/><circle cx="25" cy="6" r=".9"/><circle cx="25" cy="10" r=".9"/><circle cx="28" cy="8" r=".9"/></svg>
+    <b>PAINT</b><small>喷涂</small></button>
+  <button data-tool="decal" aria-pressed="false">
+    <svg viewBox="0 0 32 32"><path d="M8 24l6-16h4l-6 16z M15 24l6-16h4l-6 16z M1 24l6-16h4L5 24z" transform="translate(3 0)"/></svg>
+    <b>DECAL</b><small>贴花</small></button>
+  <button data-tool="finish" aria-pressed="false">
+    <svg viewBox="0 0 32 32"><path d="M16 5l11 6-11 6-11-6z M5 16l11 6 11-6 M5 21l11 6 11-6"/></svg>
+    <b>FINISH</b><small>整车方案</small></button>
+  <button data-tool="lab" aria-pressed="false">
+    <svg viewBox="0 0 32 32"><path d="M21 5l6 6-3 3-6-6z M19 9L8 20l-2 6 6-2 11-11"/><circle cx="9" cy="27" r="1.2"/></svg>
+    <b>COLOR LAB</b><small>智能配色</small></button>
+</nav>
+
+<aside class="side ui-block" id="side-paint">
+  <h2 class="zone-title"><span class="bar"></span><span id="zone-name">SIDE FAIRING</span></h2>
+  <p class="zone-sub">/ <span id="zone-sub">LEFT</span> / <span id="zone-state">EDITING</span><span class="zone-cn" id="zone-cn">左侧整流罩</span></p>
+  <div class="surface">
+    <div class="tag"><b>SURFACE</b> / <span id="zone-no">01</span></div>
+    <p class="cname" id="color-name">FACTORY TEAL</p>
+    <div class="swatches" id="base-swatches"></div>
+    <p class="lbl">FINISH</p>
+    <div class="seg" id="finish">
+      <button data-finish="matte">MATTE</button><button data-finish="satin">SATIN</button><button data-finish="metal">METAL</button>
+    </div>
+    <button id="apply-all" class="ghost">APPLY TO WHOLE BIKE</button>
+  </div>
+  <div class="surface rust">
+    <div class="tag"><b>WEATHERING</b> / 锈迹</div>
+    <div class="seg" id="rust-seg"><button data-rust="0">REMOVE<small>去除</small></button><button data-rust="0.35">FACTORY<small>原厂</small></button><button data-rust="0.8">ADD<small>添加</small></button></div>
+    <label class="rust-slider"><span>CLEAN</span><input type="range" id="rust" min="0" max="100" step="1" value="35" aria-label="锈迹程度"><span>HEAVY</span></label>
+  </div>
+</aside>
+
+<aside class="side ui-block" id="side-loadout" hidden>
+  <h2 class="zone-title"><span class="bar"></span>V01 RUNNER</h2>
+  <p class="zone-sub">/ STRATA SERIES / ONE BIKE, WHOLE ROUTE<span class="zone-cn">全程驾驶同一辆车</span></p>
+  <div class="stat"><span>SPEED</span><i style="--v:.74"></i></div>
+  <div class="stat"><span>GRIP</span><i style="--v:.62"></i></div>
+  <div class="stat"><span>AIR</span><i style="--v:.55"></i></div>
+  <p class="lbl">CONTROLS / 驾驶操作</p>
+  <dl class="controls">
+    <dt>STEER 转向</dt><dd>左手握把左右倾斜 <kbd>A</kbd><kbd>D</kbd></dd>
+    <dt>BRAKE 减速</dt><dd>左手向身体收回 <kbd>S</kbd></dd>
+    <dt>LEAP 离车</dt><dd>左手短促上抬 <kbd>SPACE</kbd></dd>
+    <dt>SHOOT 射击</dt><dd>右手手掌瞄准、拇指食指捏合 <kbd>CLICK</kbd><kbd>F</kbd></dd>
+  </dl>
+  <p class="lbl">STAGE / 当前场景</p>
+  <p class="cname" id="stage-name">STUDIO</p>
+</aside>
+
+<section class="kitbar ui-block">
+  <div class="kit-label"><span id="kit-label">PAINT KIT</span></div>
+  <div class="kits">
+    <div class="kit" data-kit="select" id="kit-select"></div>
+    <div class="kit" data-kit="paint">
+      <div class="cans" id="cans"></div>
+      <div class="kit-group opts">
+        <div class="opt-row">
+          <div class="dots" id="brush-dots" aria-label="笔刷大小">
+            <button data-size="0.04" aria-label="小笔刷"><i style="--d:8px"></i></button>
+            <button data-size="0.09" aria-label="中笔刷"><i style="--d:15px"></i></button>
+            <button data-size="0.16" aria-label="大笔刷"><i style="--d:22px"></i></button>
+          </div>
+          <div class="seg seg-sm"><button data-nozzle="spray">SPRAY</button><button data-nozzle="marker">MARKER</button></div>
+        </div>
+        <div class="opt-row">
+          <button id="lock" class="chip" aria-pressed="true">LOCK TO SURFACE</button>
+          <button id="clear-spray" class="chip chip-clear">CLEAR SPRAY 清空</button>
+        </div>
+      </div>
+    </div>
+    <div class="kit" data-kit="decal">
+      <div class="decal-tiles" id="decal-tiles"></div>
+      <div class="kit-group sliders">
+        <label>SIZE <output id="decal-size-out">22 cm</output><input type="range" id="decal-size" min="6" max="45" step="1" value="22"></label>
+        <label>ROTATE <output id="decal-angle-out">0°</output><input type="range" id="decal-angle" min="-180" max="180" step="5" value="0"></label>
+      </div>
+      <div class="kit-group opts"><button id="decal-delete" class="chip chip-clear">DELETE 删除选中</button><button id="decal-clear" class="chip chip-clear">CLEAR ALL 清空贴花</button></div>
+    </div>
+    <div class="kit" data-kit="finish" id="kit-finish"></div>
+    <div class="kit" data-kit="lab" id="kit-lab">
+      <button class="src-card" id="lab-image"><svg viewBox="0 0 32 32"><rect x="5" y="7" width="22" height="18" rx="1"/><path d="M5 21l6-6 5 5 4-4 7 7"/><circle cx="21" cy="12" r="2"/></svg><b>IMAGE</b><small>图片取色 / 可拖入</small></button>
+      <button class="src-card" id="lab-camera"><svg viewBox="0 0 32 32"><path d="M4 10h6l2-3h8l2 3h6v15H4z"/><circle cx="16" cy="17" r="5"/></svg><b>CAMERA</b><small>举起物品取色</small></button>
+      <div class="lab-src" id="lab-src"><canvas id="lab-thumb" width="120" height="88"></canvas><div class="lab-chips" id="lab-chips"><span class="lab-empty">选一张图片，或用摄像头对准手里的物品</span></div></div>
+      <div class="lab-schemes" id="lab-schemes"></div>
+      <input type="file" id="lab-file" accept="image/*" hidden>
+    </div>
+    <div class="kit" data-kit="route" id="kit-route"></div>
+  </div>
+  <div class="actions">
+    <button id="undo" class="outline">UNDO</button>
+    <button id="redo" class="outline mini">REDO</button>
+    <button id="apply" class="cta">APPLY FINISH</button>
+  </div>
+</section>
+<p class="hintline"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 26c-2-3-3-6-1-8l3 2V8a1.6 1.6 0 013.2 0v8 M13 10a1.6 1.6 0 013.2 0v6 M16 11a1.6 1.6 0 013.2 0v6 M19 13a1.6 1.6 0 013.2 0v6c0 4-2 7-5 7h-4"/><circle cx="25" cy="7" r="1"/><circle cx="28" cy="5" r="1"/><circle cx="28" cy="9" r="1"/></svg><span id="hint">Pinch to spray / Release to stop</span><span class="cn" id="hint-cn"></span></p>
+
+<section id="camwin" class="camwin ui-block" hidden aria-label="手势识别窗口">
+  <header><b>HAND INPUT</b><span>/ 手势识别</span><button id="camwin-close" class="x" aria-label="关闭">×</button></header>
+  <canvas id="cam-canvas" width="512" height="384"></canvas>
+  <div class="cam-row">
+    <select id="cam-device" aria-label="选择摄像头"><option value="">默认摄像头</option></select>
+    <button id="cam-toggle" class="cta sm">START</button>
+  </div>
+  <p class="cam-status" id="cam-status">手势未开启。点 START 打开摄像头。</p>
+  <dl class="readout">
+    <dt>GESTURE</dt><dd id="r-gesture">—</dd>
+    <dt>STATE</dt><dd id="r-state">—</dd>
+    <dt>PINCH</dt><dd><div class="meter"><i id="r-pinch"></i><b id="r-on"></b><b id="r-off"></b></div></dd>
+    <dt>RATE</dt><dd id="r-fps">—</dd>
+  </dl>
+  <div class="cam-row">
+    <span class="lbl">REACH</span>
+    <div class="seg seg-sm" id="sens"><button data-sens="low">FAR</button><button data-sens="mid">MID</button><button data-sens="high">NEAR</button></div>
+  </div>
+  <label class="cam-slider">PINCH THRESHOLD 捏合阈值<input type="range" id="pinch-th" min="18" max="45" step="1" value="30"></label>
+  <ul class="legend">
+    <li><i class="c-cyan"></i>POINT 指向：移动光标</li>
+    <li><i class="c-accent"></i>PINCH 捏合：点选、喷涂、拖动</li>
+    <li><i class="c-lime"></i>FIST 握拳拖动：旋转车辆</li>
+    <li><i class="c-white"></i>两手同时捏合：缩放视角或贴花</li>
+  </ul>
+</section>
+
+<section id="pickwin" class="camwin pickwin ui-block" hidden aria-label="物品取色">
+  <header><b>COLOR PICK</b><span>/ 物品取色：把物品举到圆圈里</span><button id="pick-close" class="x" aria-label="关闭">×</button></header>
+  <div class="pick-view"><canvas id="pick-canvas" width="512" height="384"></canvas><i class="reticle"></i></div>
+  <div class="pick-row">
+    <span class="pick-sw" id="pick-sw"></span>
+    <div><b id="pick-name">—</b><small id="pick-hex">等待摄像头</small></div>
+    <button id="pick-lock" class="outline mini">LOCK 锁定</button>
+  </div>
+  <div class="lab-schemes" id="pick-schemes"></div>
+  <p class="cam-status" id="pick-status">颜色每秒更新几次；锁定后点下方方案应用到车上，可撤销。</p>
+</section>
+<video id="pick-video" playsinline muted class="offscreen"></video>
+<div id="dropzone" hidden><p>松开鼠标，用这张图片取色</p></div>
+
+<div id="brush-ring" aria-hidden="true"></div>
+<div id="hand-cursor" class="is-lost" aria-hidden="true"><i></i></div>
+<p id="toast" role="status" aria-live="polite"></p>
+<div id="fade" aria-hidden="true"></div>
+
+<div id="loading" class="overlay">
+  <p class="loading-title"><span class="slashes">///</span> STRATA</p>
+  <div class="bar"><i id="load-bar"></i></div>
+  <p class="loading-note" id="load-note">正在载入 V01</p>
+</div>
+
+<div id="test" class="overlay overlay-soft" hidden>
+  <div class="modal ui-block">
+    <h2><span class="bar"></span>TEST RUN</h2>
+    <p>涂装已保存。试驾与手势校准是下一阶段的内容，完成后会从这里进入路线。</p>
+    <button id="test-back" class="cta sm">BACK TO GARAGE</button>
+  </div>
+</div>
+
+<video id="cam-video" playsinline muted class="offscreen"></video>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
